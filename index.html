@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Gesture Recognition UI</title>
+    <!-- 引入 MediaPipe 必要腳本 -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <style>
+        /* 基礎設定與科技感漸層背景 */
+        body {
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background: linear-gradient(135deg, #1a0b2e 0%, #0a0e17 100%);
+            color: #ffffff;
+            overflow: hidden;
+        }
+
+        /* 中央深色卡片容器 */
+        .glass-card {
+            width: 90%;
+            max-width: 640px;
+            aspect-ratio: 4 / 3;
+            background-color: #1a1d24;
+            border-radius: 20px;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            /* 微光外框效果 */
+            border: 1px solid rgba(0, 198, 255, 0.3);
+            box-shadow: 0 0 30px rgba(0, 0, 0, 0.5), 
+                        0 0 15px rgba(0, 198, 255, 0.1);
+            overflow: hidden;
+        }
+
+        /* 攝影機與畫布設定 */
+        #webcam {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            border-radius: 20px;
+            transform: rotateY(180deg); /* 鏡像顯示 */
+            opacity: 0;
+            transition: opacity 0.5s ease;
+        }
+
+        /* 載入狀態文字與發光效果 */
+        .loading-status {
+            text-align: center;
+            z-index: 2;
+        }
+
+        .main-text {
+            font-size: 1.8rem;
+            font-weight: 600;
+            margin-bottom: 10px;
+            color: #fff;
+            /* 白色發光字體 */
+            text-shadow: 0 0 10px rgba(255, 255, 255, 0.8),
+                         0 0 20px rgba(255, 255, 255, 0.4);
+            animation: pulse-glow 2s infinite ease-in-out;
+        }
+
+        .sub-text {
+            font-size: 0.9rem;
+            color: rgba(255, 255, 255, 0.6);
+            letter-spacing: 1px;
+        }
+
+        /* 提示圖標區域 */
+        .hint-container {
+            z-index: 5;
+            position: absolute;
+            bottom: 30px;
+            display: flex;
+            gap: 20px;
+            padding: 10px 25px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 50px;
+            backdrop-filter: blur(5px);
+        }
+
+        .hint-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-size: 1.5rem;
+            transition: transform 0.3s ease;
+        }
+
+        .hint-item:hover {
+            transform: translateY(-5px);
+        }
+
+        .hint-label {
+            font-size: 0.75rem;
+            margin-top: 5px;
+            color: rgba(255, 255, 255, 0.5);
+        }
+
+        /* 發光動畫 */
+        @keyframes pulse-glow {
+            0%, 100% {
+                opacity: 0.8;
+                text-shadow: 0 0 10px rgba(255, 255, 255, 0.6);
+            }
+            50% {
+                opacity: 1;
+                text-shadow: 0 0 20px rgba(255, 255, 255, 1),
+                             0 0 30px rgba(0, 198, 255, 0.5);
+            }
+        }
+
+        /* 裝飾用的掃描線背景 (增加科技感) */
+        .scanline {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(
+                rgba(18, 16, 16, 0) 50%, 
+                rgba(0, 0, 0, 0.1) 50%
+            ), linear-gradient(
+                90deg, 
+                rgba(255, 0, 0, 0.02), 
+                rgba(0, 255, 0, 0.01), 
+                rgba(0, 0, 255, 0.02)
+            );
+            background-size: 100% 4px, 3px 100%;
+            pointer-events: none;
+            border-radius: 20px;
+        }
+
+        /* 偵測結果文字樣式 */
+        .gesture-result {
+            position: absolute;
+            top: 20px;
+            background: rgba(0, 198, 255, 0.2);
+            padding: 8px 20px;
+            border-radius: 10px;
+            font-weight: bold;
+            border: 1px solid rgba(0, 198, 255, 0.5);
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="glass-card">
+        <video id="webcam" autoplay playsinline></video>
+        <div class="scanline"></div>
+        
+        <div class="loading-status">
+            <div class="main-text">載入 AI 手勢辨識中...</div>
+            <div class="sub-text">請允許攝影機存取</div>
+        </div>
+
+        <div id="gestureOutput" class="gesture-result">偵測中...</div>
+
+        <div class="hint-container">
+            <div class="hint-item">
+                <span>✊</span>
+                <span class="hint-label">石頭</span>
+            </div>
+            <div class="hint-item">
+                <span>🖐️</span>
+                <span class="hint-label">布</span>
+            </div>
+            <div class="hint-item">
+                <span>✌️</span>
+                <span class="hint-label">剪刀</span>
+            </div>
+            <div class="hint-item">
+                <span>☝️</span>
+                <span class="hint-label">食指：繼續</span>
+            </div>
+            <div class="hint-item">
+                <span>🤙</span>
+                <span class="hint-label">小指：結束</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const videoElement = document.getElementById('webcam');
+        const loadingStatus = document.querySelector('.loading-status');
+        const gestureOutput = document.getElementById('gestureOutput');
+
+        function onResults(results) {
+            // 攝影機成功啟動並開始傳回結果時
+            if (loadingStatus.style.display !== 'none') {
+                loadingStatus.style.display = 'none';
+                videoElement.style.opacity = '1';
+                gestureOutput.style.display = 'block';
+            }
+
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const landmarks = results.multiHandLandmarks[0];
+                
+                // 判斷手指是否伸出的邏輯 (y 座標越小代表越高)
+                const isIndexUp = landmarks[8].y < landmarks[6].y;
+                const isMiddleUp = landmarks[12].y < landmarks[10].y;
+                const isRingUp = landmarks[16].y < landmarks[14].y;
+                const isPinkyUp = landmarks[20].y < landmarks[18].y;
+
+                let status = "等待手勢...";
+                gestureOutput.style.borderColor = "rgba(0, 198, 255, 0.5)";
+                gestureOutput.style.color = "#ffffff";
+
+                // 優先判斷複雜手勢 (布 > 剪刀 > 單指)
+                if (isIndexUp && isMiddleUp && isRingUp && isPinkyUp) {
+                    status = "🖐️ 布";
+                } 
+                else if (isIndexUp && isMiddleUp && !isRingUp && !isPinkyUp) {
+                    status = "✌️ 剪刀";
+                }
+                else if (isIndexUp && !isMiddleUp && !isRingUp && !isPinkyUp) {
+                    status = "▶️ 繼續 (偵測到食指)";
+                    gestureOutput.style.borderColor = "#00ff88";
+                    gestureOutput.style.color = "#00ff88";
+                } 
+                else if (isPinkyUp && !isIndexUp && !isMiddleUp && !isRingUp) {
+                    status = "⏹️ 結束 (偵測到小拇指)";
+                    gestureOutput.style.borderColor = "#ff4444";
+                    gestureOutput.style.color = "#ff4444";
+                }
+                else if (!isIndexUp && !isMiddleUp && !isRingUp && !isPinkyUp) {
+                    status = "✊ 石頭";
+                }
+
+                gestureOutput.innerText = status;
+            }
+        }
+
+        const hands = new Hands({
+            locateFile: (file) => {
+                return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
+            }
+        });
+
+        hands.setOptions({
+            maxNumHands: 1,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.7,
+            minTrackingConfidence: 0.7
+        });
+
+        hands.onResults(onResults);
+
+        const camera = new Camera(videoElement, {
+            onFrame: async () => {
+                await hands.send({image: videoElement});
+            },
+            width: 640,
+            height: 480
+        });
+
+        camera.start().catch(err => {
+            console.error("Camera Error:", err);
+            const mainText = document.querySelector('.main-text');
+            const subText = document.querySelector('.sub-text');
+
+            if (!window.isSecureContext) {
+                mainText.innerText = "需要 HTTPS 環境";
+                subText.innerText = "手機瀏覽器禁止在非安全連線下啟動鏡頭。請使用 HTTPS 或 ngrok。";
+            } else {
+                mainText.innerText = "攝影機啟動失敗";
+                subText.innerText = "請確保已授予攝影機權限並檢查設備連接。";
+            }
+        });
+    </script>
+</body>
+</html>
